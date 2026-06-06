@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState, Suspense } from 'react';
+import { useState, Suspense, useRef } from 'react';
+import * as wanakana from 'wanakana';
 
 function PatientInfoContent() {
   const router = useRouter();
@@ -16,10 +17,47 @@ function PatientInfoContent() {
   const [name, setName] = useState('');
   const [kana, setKana] = useState('');
   const [phone, setPhone] = useState('');
+  
+  // フリガナ自動入力のための状態
+  const [isComposing, setIsComposing] = useState(false);
+  const previousNameRef = useRef('');
+
+  // 漢字入力からフリガナを推測する処理
+  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newName = e.target.value;
+    setName(newName);
+
+    // IME（日本語入力）で変換中の場合は処理しない
+    if (isComposing) return;
+
+    // 入力された文字の差分（新しく打たれた文字）を取得
+    const diff = newName.replace(previousNameRef.current, '');
+    
+    // 新しく打たれた文字がひらがな・カタカナ・ローマ字の場合、カタカナに変換してフリガナ欄に追加
+    if (diff && !wanakana.isKanji(diff)) {
+      const katakana = wanakana.toKatakana(diff);
+      setKana(prev => prev + katakana);
+    }
+    
+    previousNameRef.current = newName;
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !kana || !phone) return;
+    
+    // 実用的なバリデーション（入力チェック）
+    if (!name.trim()) {
+      alert('お名前を入力してください');
+      return;
+    }
+    if (!kana.trim() || !/^[ァ-ヶー\s]+$/.test(kana)) {
+      alert('フリガナは全角カタカナで入力してください');
+      return;
+    }
+    if (!phone.replace(/-/g, '').match(/^0\d{9,10}$/)) {
+      alert('正しい電話番号を入力してください');
+      return;
+    }
 
     // 全てのデータをまとめて確認画面へ渡す
     const params = new URLSearchParams({
@@ -58,7 +96,19 @@ function PatientInfoContent() {
               type="text" 
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={handleNameChange}
+              onCompositionStart={() => setIsComposing(true)}
+              onCompositionEnd={(e) => {
+                setIsComposing(false);
+                // 変換確定時にも差分をチェックしてフリガナに追加
+                const newName = (e.target as HTMLInputElement).value;
+                const diff = newName.replace(previousNameRef.current, '');
+                if (diff && !wanakana.isKanji(diff)) {
+                  const katakana = wanakana.toKatakana(diff);
+                  setKana(prev => prev + katakana);
+                }
+                previousNameRef.current = newName;
+              }}
               placeholder="例：山田 太郎"
               className="w-full border-2 border-gray-200 rounded-xl p-4 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all text-lg mb-6"
             />
@@ -85,7 +135,11 @@ function PatientInfoContent() {
               type="tel" 
               required
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => {
+                // 数字とハイフン以外を入力できないようにする（実用的なバリデーション）
+                const value = e.target.value.replace(/[^\d-]/g, '');
+                setPhone(value);
+              }}
               placeholder="例：090-1234-5678"
               className="w-full border-2 border-gray-200 rounded-xl p-4 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all text-lg"
             />

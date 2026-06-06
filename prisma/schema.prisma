@@ -1,0 +1,19 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Reservation {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  date      String
+  time      String
+  symptoms  String   // SQLite doesn't support String[] arrays natively, so we'll store as a comma-separated string or JSON string
+  name      String
+  kana      String
+  phone     String
+}

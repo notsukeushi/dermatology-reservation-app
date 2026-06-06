@@ -1,24 +1,24 @@
 import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
-
-const dataFilePath = path.join(process.cwd(), 'reservations.json');
+import prisma from '@/lib/prisma';
 
 // GETリクエスト（データをちょうだい、というお願い）を受け取る関数
 export async function GET() {
   try {
-    // ファイルが存在するかチェック
-    if (!fs.existsSync(dataFilePath)) {
-      // まだ予約が1件もない場合は空の配列を返す
-      return NextResponse.json([]);
-    }
+    // Prismaを使ってデータベースからすべての予約を取得
+    const reservations = await prisma.reservation.findMany({
+      orderBy: [
+        { date: 'asc' },
+        { time: 'asc' }
+      ]
+    });
 
-    // ファイルからデータを読み込む
-    const fileData = fs.readFileSync(dataFilePath, 'utf8');
-    const reservations = JSON.parse(fileData);
+    // 症状(symptoms)はカンマ区切りの文字列で保存されているので、配列に戻してあげる
+    const formattedReservations = reservations.map(res => ({
+      ...res,
+      symptoms: res.symptoms ? res.symptoms.split(',') : []
+    }));
 
-    // 読み込んだデータをフロントエンドに返す
-    return NextResponse.json(reservations);
+    return NextResponse.json(formattedReservations);
     
   } catch (error) {
     console.error('予約データの読み込み中にエラーが発生しました:', error);
@@ -26,29 +26,38 @@ export async function GET() {
   }
 }
 
-// （POST関数はそのまま残しておきます）
+// POST関数
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     
-    let reservations = [];
-    if (fs.existsSync(dataFilePath)) {
-      const fileData = fs.readFileSync(dataFilePath, 'utf8');
-      reservations = JSON.parse(fileData);
-    }
+    // symptomsが配列の場合はカンマ区切りの文字列に変換して保存する
+    const symptomsString = Array.isArray(body.symptoms) 
+      ? body.symptoms.join(',') 
+      : body.symptoms || '';
 
-    const newReservation = {
-      id: Date.now().toString(),
-      createdAt: new Date().toISOString(),
-      ...body
+    // Prismaを使ってデータベースに新しい予約を保存
+    const newReservation = await prisma.reservation.create({
+      data: {
+        date: body.date,
+        time: body.time,
+        symptoms: symptomsString,
+        name: body.name,
+        kana: body.kana,
+        phone: body.phone,
+      }
+    });
+
+    // フロントエンドに返すときは配列に戻す
+    const formattedReservation = {
+      ...newReservation,
+      symptoms: newReservation.symptoms ? newReservation.symptoms.split(',') : []
     };
 
-    reservations.push(newReservation);
-    fs.writeFileSync(dataFilePath, JSON.stringify(reservations, null, 2));
-
-    return NextResponse.json({ success: true, reservation: newReservation });
+    return NextResponse.json({ success: true, reservation: formattedReservation });
     
   } catch (error) {
+    console.error('予約の保存中にエラーが発生しました:', error);
     return NextResponse.json({ success: false, error: '保存に失敗しました' }, { status: 500 });
   }
 }
@@ -59,19 +68,12 @@ export async function DELETE(request: Request) {
     // フロントエンドから送られてきた削除したいIDを受け取る
     const { id } = await request.json();
     
-    if (!fs.existsSync(dataFilePath)) {
-      return NextResponse.json({ success: false, error: 'データがありません' }, { status: 404 });
-    }
-
-    // ファイルからデータを読み込む
-    const fileData = fs.readFileSync(dataFilePath, 'utf8');
-    let reservations = JSON.parse(fileData);
-
-    // 指定されたID「以外」の予約だけを残す（＝指定されたIDの予約を削除する）
-    reservations = reservations.filter((res: any) => res.id !== id);
-
-    // 削除後のデータをファイルに書き込んで保存
-    fs.writeFileSync(dataFilePath, JSON.stringify(reservations, null, 2));
+    // Prismaを使ってデータベースから指定されたIDの予約を削除
+    await prisma.reservation.delete({
+      where: {
+        id: id
+      }
+    });
 
     // 成功したことをフロントエンドに伝える
     return NextResponse.json({ success: true });

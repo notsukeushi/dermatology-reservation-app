@@ -75,6 +75,19 @@ export default function AdminDashboard() {
     }
   };
 
+  // ログアウト処理
+  const handleLogout = async () => {
+    if (!window.confirm('ログアウトしますか？')) return;
+
+    try {
+      await fetch('/api/admin-auth', { method: 'DELETE' });
+      // ログアウト後はログイン画面へ
+      window.location.href = '/admin/login';
+    } catch (error) {
+      alert('ログアウトに失敗しました');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 p-4 md:p-8">
       <div className="max-w-4xl mx-auto">
@@ -85,12 +98,20 @@ export default function AdminDashboard() {
             <h1 className="text-2xl font-bold text-gray-800">予約管理ダッシュボード</h1>
             <p className="text-gray-500 text-sm mt-1">〇〇皮膚科クリニック スタッフ専用</p>
           </div>
-          <Link 
-            href="/" 
-            className="bg-white border border-gray-300 text-gray-600 px-4 py-2 rounded-lg hover:bg-gray-50 text-sm font-medium transition-colors"
-          >
-            患者用サイトを見る
-          </Link>
+          <div className="flex gap-3">
+            <Link 
+              href="/" 
+              className="bg-white border border-gray-300 text-gray-600 px-4 py-2 rounded-lg hover:bg-gray-50 text-sm font-medium transition-colors"
+            >
+              患者用サイトを見る
+            </Link>
+            <button 
+              onClick={handleLogout}
+              className="bg-gray-800 text-white px-4 py-2 rounded-lg hover:bg-gray-900 text-sm font-medium transition-colors"
+            >
+              ログアウト
+            </button>
+          </div>
         </div>
 
         {/* メインコンテンツ */}

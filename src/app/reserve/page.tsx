@@ -2,7 +2,14 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+
+// 予約データの型定義
+type Reservation = {
+  id: string;
+  date: string;
+  time: string;
+};
 
 export default function Reserve() {
   const router = useRouter();
@@ -11,6 +18,27 @@ export default function Reserve() {
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedTime, setSelectedTime] = useState<string>("");
   const [symptoms, setSymptoms] = useState<string[]>([]);
+  
+  // 既存の予約データを保存する状態
+  const [existingReservations, setExistingReservations] = useState<Reservation[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // 画面が開かれた時にAPIから既存の予約データを取得する
+  useEffect(() => {
+    const fetchReservations = async () => {
+      try {
+        const response = await fetch('/api/reservations');
+        const data = await response.json();
+        setExistingReservations(data);
+      } catch (error) {
+        console.error('予約データの取得に失敗しました', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchReservations();
+  }, []);
 
   // 1. 日付データの生成（今日から14日間）
   const generateDates = () => {
@@ -21,32 +49,47 @@ export default function Reserve() {
     for (let i = 0; i < 14; i++) {
       const d = new Date(today);
       d.setDate(today.getDate() + i);
+      
+      // 休診日の判定（実際のクリニックに合わせて設定可能）
+      // 例：日曜(0)と木曜(4)を休診日にする
+      const isClosed = d.getDay() === 0 || d.getDay() === 4;
+      
+      // 祝日判定（実運用では祝日APIなどと連携しますが、今回は簡易的に）
+      const isHoliday = false; // ここに祝日判定ロジックを入れる
+
       dates.push({
         dateString: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
         displayDate: `${d.getMonth() + 1}/${d.getDate()}`,
         dayName: dayNames[d.getDay()],
-        isWeekend: d.getDay() === 0 || d.getDay() === 6,
+        isClosed: isClosed || isHoliday,
       });
     }
     return dates;
   };
   const dates = generateDates();
 
-  // 2. 時間データと空き状況（練習用なので一部を「×」にしています）
-  const timeSlots = [
-    { time: "09:00", available: true },
-    { time: "09:30", available: false }, // 満き
-    { time: "10:00", available: true },
-    { time: "10:30", available: true },
-    { time: "11:00", available: false }, // 満き
-    { time: "11:30", available: true },
-    { time: "14:00", available: true },
-    { time: "14:30", available: true },
-    { time: "15:00", available: true },
-    { time: "15:30", available: false }, // 満き
-    { time: "16:00", available: true },
-    { time: "16:30", available: true }
-  ];
+  // 2. 時間データと空き状況の動的生成
+  const generateTimeSlots = () => {
+    const baseTimeSlots = [
+      "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
+      "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"
+    ];
+
+    return baseTimeSlots.map(time => {
+      // 選択された日付とこの時間が一致する予約が既に存在するかチェック
+      const isBooked = existingReservations.some(
+        res => res.date === selectedDate && res.time === time
+      );
+
+      return {
+        time,
+        // 予約が存在していれば false (空きなし)、存在しなければ true (空きあり)
+        available: !isBooked
+      };
+    });
+  };
+
+  const timeSlots = generateTimeSlots();
 
   // 症状の選択/解除を切り替える関数
   const toggleSymptom = (symptom: string) => {
@@ -99,26 +142,26 @@ export default function Reserve() {
                 <button
                   key={d.dateString}
                   type="button"
-                  disabled={d.isWeekend}
+                  disabled={d.isClosed}
                   onClick={() => {
                     setSelectedDate(d.dateString);
                     setSelectedTime(""); // 日付が変わったら時間をリセット
                   }}
                   className={`snap-center flex-shrink-0 w-16 h-20 rounded-xl flex flex-col items-center justify-center border-2 transition-all ${
-                    d.isWeekend
+                    d.isClosed
                       ? 'border-gray-100 bg-gray-50 cursor-not-allowed opacity-60'
                       : selectedDate === d.dateString
                         ? 'border-blue-500 bg-blue-50 text-blue-600 shadow-sm'
                         : 'border-gray-100 bg-white text-gray-600 hover:border-blue-200'
                   }`}
                 >
-                  <span className={`text-xs font-medium ${d.isWeekend ? 'text-red-400' : 'text-gray-400'}`}>
+                  <span className={`text-xs font-medium ${d.isClosed ? 'text-red-400' : 'text-gray-400'}`}>
                     {d.dayName}
                   </span>
-                  <span className={`text-lg font-bold mt-0.5 ${d.isWeekend ? 'text-gray-400' : ''}`}>
+                  <span className={`text-lg font-bold mt-0.5 ${d.isClosed ? 'text-gray-400' : ''}`}>
                     {d.displayDate.split('/')[1]}
                   </span>
-                  {d.isWeekend && (
+                  {d.isClosed && (
                     <span className="text-[10px] text-red-500 font-bold mt-0.5">休診</span>
                   )}
                 </button>
@@ -132,7 +175,11 @@ export default function Reserve() {
               <span className="bg-blue-500 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs mr-2">2</span>
               ご希望の時間
             </label>
-            {selectedDate ? (
+            {isLoading ? (
+              <div className="bg-gray-50 rounded-xl p-8 text-center text-gray-500 text-sm border border-gray-100">
+                予約状況を確認中...
+              </div>
+            ) : selectedDate ? (
               <div className="grid grid-cols-3 gap-3">
                 {timeSlots.map(({ time, available }) => (
                   <button
