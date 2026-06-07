@@ -18,6 +18,9 @@ type Reservation = {
 export default function AdminDashboard() {
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  
+  // 削除確認モーダル用の状態
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // 画面が開かれた時に一度だけ実行される処理
   useEffect(() => {
@@ -45,12 +48,12 @@ export default function AdminDashboard() {
     fetchReservations();
   }, []);
 
-  // キャンセル（削除）ボタンを押した時の処理
-  const handleDelete = async (id: string) => {
-    // 間違えて押した時のために確認メッセージを出す
-    if (!window.confirm('本当にこの予約をキャンセル（削除）しますか？')) {
-      return;
-    }
+  // 削除を確定して実行する処理
+  const executeDelete = async () => {
+    if (!deletingId) return;
+    
+    const id = deletingId;
+    setDeletingId(null); // モーダルを閉じる
 
     try {
       // APIに削除のお願いを送る
@@ -178,7 +181,7 @@ export default function AdminDashboard() {
                       </td>
                       <td className="px-6 py-4 text-center">
                         <button 
-                          onClick={() => handleDelete(res.id)}
+                          onClick={() => setDeletingId(res.id)}
                           className="bg-white border border-red-200 text-red-500 hover:bg-red-50 px-3 py-1.5 rounded text-xs font-bold transition-colors"
                         >
                           キャンセル
@@ -192,6 +195,29 @@ export default function AdminDashboard() {
           )}
         </div>
 
+        {/* 削除確認モーダル */}
+        {deletingId && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-xl shadow-lg p-6 max-w-sm w-full">
+              <h3 className="text-lg font-bold text-gray-800 mb-2">予約のキャンセル</h3>
+              <p className="text-gray-600 mb-6">本当にこの予約をキャンセル（削除）しますか？<br/>この操作は元に戻せません。</p>
+              <div className="flex justify-end gap-3">
+                <button 
+                  onClick={() => setDeletingId(null)}
+                  className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors"
+                >
+                  やめる
+                </button>
+                <button 
+                  onClick={executeDelete}
+                  className="px-4 py-2 text-white bg-red-500 hover:bg-red-600 rounded-lg font-bold transition-colors"
+                >
+                  削除する
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
